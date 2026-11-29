@@ -45,9 +45,3 @@ The chip only appears when the page exposes a normal HTML selection (`window.get
 
 - The API key is stored in `chrome.storage.sync`. Enter or edit it in the dedicated ELIX tab. The in-page settings display only a masked abbreviation, and the service worker sends API requests.
 - Explanations are sent to OpenAI Chat Completions
-
-## Chrome Web Store build
-
-Run `npm ci`, then `npm run package:chrome` to create the upload ZIP under `build/releases/`. Test the extracted ZIP in a clean Chrome profile before uploading it to the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
-
-Before submitting, publish the [privacy policy](https://elix.fyi/privacy.html), prepare store screenshots and reviewer instructions, and verify that the permission declarations match the packaged build. The Chrome build uses access to HTTP and HTTPS pages to show the selection control. It requests `<all_urls>` host access for the opt-in screenshot flow that starts from the in-page ELIX button.
