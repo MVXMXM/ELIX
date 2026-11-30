@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ELIX",
-  "version": "0.0.13",
+  "version": "0.0.14",
   "description": "Explain anything without interrupting your flow. Highlight text or select an image crop for an in-situ explanation tailored to you.",
   "icons": {
     "16": "icons/icon16.png",
