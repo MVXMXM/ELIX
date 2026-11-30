@@ -4,7 +4,6 @@
   const DEFAULT_LEVEL = "5";
   const PERSONA_SUGGESTIONS = ["a designer", "a french guy", "a cat"];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const MISSING_API_KEY = "API key required. Open ELIX in the Chrome toolbar to add it.";
   const OVERLAY_FADE_MS = 220;
   const LOADER_FADE_MS = 150;
   const RESPONSE_REVEAL_MS = 28;
@@ -32,6 +31,7 @@
   let lastNumberedLevel = DEFAULT_LEVEL;
   let placeholderTimer;
   let output = null;
+  let addApiKey = null;
   let scrim = null;
   let veil = null;
   let marks = null;
@@ -156,7 +156,7 @@
       return;
     }
 
-    if (event.key === " " && shadow?.activeElement?.matches(".age-selector button")) {
+    if (event.key === " " && shadow?.activeElement?.matches(".age-selector button, .add-api-key")) {
       event.stopImmediatePropagation();
       return;
     }
@@ -352,6 +352,8 @@
           transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1), border-color 240ms ease;
         }
 
+        .prompt-bar.key-setup > * { display: none; }
+
         .choices:has(.other.open) {
           width: 225px;
           border-color: rgb(0 187 255 / 50%);
@@ -491,7 +493,48 @@
         }
 
         .result { font: 400 16px/26px "ELIX Inter", var(--font-sans); }
+        .result.missing-api-key { text-wrap: balance; }
         .error { color: #b42318; }
+
+        .add-api-key {
+          appearance: none;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          margin-top: 12px;
+          border: 1px solid transparent;
+          border-radius: 40px;
+          padding: 13px 22px;
+          padding-inline-start: 17px;
+          font: 500 14px/1 var(--font-inter), sans-serif;
+          letter-spacing: normal;
+          color: #fff;
+          background: #1a1a1a;
+          cursor: pointer;
+          transition: background 0.2s, opacity 0.2s, transform 0.1s;
+        }
+
+        .add-api-key:not(:disabled):hover { background: #333; }
+        .add-api-key:not(:disabled):active { transform: translateY(1px); }
+        .add-api-key:disabled { opacity: 0.35; cursor: not-allowed; }
+        .add-api-key-icon {
+          display: grid;
+          place-items: center;
+          width: 24px;
+          height: 24px;
+          flex-shrink: 0;
+          pointer-events: none;
+        }
+        .add-api-key-icon svg {
+          width: 16px;
+          height: 16px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 2;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
         @media (prefers-reduced-motion: no-preference) {
           .status:not(.hidden), .result:not(.hidden) {
             animation: elix-output-in ${LOADER_FADE_MS}ms ease-out;
@@ -583,6 +626,15 @@
       <div class="output hidden">
         <div class="status hidden"></div>
         <div class="result hidden"></div>
+        <button class="add-api-key hidden" type="button">
+          <span class="add-api-key-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>
+              <circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>
+            </svg>
+          </span>
+          Add API key
+        </button>
         <div class="error hidden"></div>
       </div>
     `;
@@ -594,6 +646,8 @@
     tip = shadow.querySelector(".tip");
     promptBar = shadow.querySelector(".prompt-bar");
     output = shadow.querySelector(".output");
+    addApiKey = output.querySelector(".add-api-key");
+    addApiKey.addEventListener("click", openApiKeyEditor);
 
     // Wrapping can change the bar's height while the pill animates.
     let barHeight = promptBar.offsetHeight;
@@ -628,7 +682,10 @@
       event.stopPropagation();
     };
     promptBar.addEventListener("mousedown", swallowMouse);
-    output.addEventListener("mousedown", swallowMouse);
+    output.addEventListener("mousedown", (event) => {
+      if (addApiKey.contains(event.target)) event.stopPropagation();
+      else swallowMouse(event);
+    });
 
     promptBar.addEventListener("click", onPromptClick);
 
@@ -791,6 +848,47 @@
     fadeOpen(output);
   }
 
+  function clearOutput() {
+    promptBar.classList.remove("key-setup");
+    hideLoader();
+    const result = output.querySelector(".result");
+    result.classList.add("hidden");
+    result.classList.remove("missing-api-key");
+    result.textContent = "";
+    addApiKey.classList.add("hidden");
+    output.querySelector(".error").classList.add("hidden");
+  }
+
+  function showMissingApiKey() {
+    setOtherOpen(false);
+    clearOutput();
+    promptBar.classList.add("key-setup");
+    const result = output.querySelector(".result");
+    result.textContent = "Before ELIX can explain this, you’ll need to add an OpenAI key.";
+    result.classList.add("missing-api-key");
+    result.classList.remove("hidden");
+    addApiKey.classList.remove("hidden");
+    fadeOpen(output);
+    positionOverlay(lastRect, true);
+  }
+
+  async function openApiKeyEditor() {
+    const error = output.querySelector(".error");
+    error.classList.add("hidden");
+    addApiKey.disabled = true;
+    try {
+      const opened = await chrome.runtime.sendMessage({ type: "ELIX_OPEN_API_KEY" });
+      if (!opened) throw new Error("API key editor unavailable");
+    } catch {
+      if (isOverlayOpen() && !canExplain()) {
+        error.textContent = "Could not open the API key editor. Try again.";
+        error.classList.remove("hidden");
+      }
+    } finally {
+      addApiKey.disabled = false;
+    }
+  }
+
   function cancelResponseReveal() {
     clearTimeout(responseRevealTimer);
     responseRevealTimer = undefined;
@@ -870,7 +968,7 @@
 
   function requestExplain(level, freeform) {
     if (!canExplain()) {
-      showError(MISSING_API_KEY);
+      showMissingApiKey();
       return;
     }
 
@@ -1082,7 +1180,7 @@
   function startDefaultExplain() {
     syncAgeSelector();
     if (!canExplain()) {
-      showError(MISSING_API_KEY);
+      showMissingApiKey();
       return;
     }
 
@@ -1150,14 +1248,16 @@
     if (!promptBar || !rect) return;
 
     const gapAbove = 16 + (lastRange ? TEXT_HIGHLIGHT_PADDING : 0);
-    const gapBelow = 10;
+    const keySetup = promptBar.classList.contains("key-setup");
+    const gapBelow = keySetup ? 0 : 10;
     const hole = holeFromRect(rect);
 
     promptBar.style.maxWidth = `${Math.min(560, window.innerWidth - VIEW_MARGIN * 2)}px`;
 
     const barWidth = promptBar.offsetWidth;
     const barHeight = promptBar.offsetHeight;
-    const maxBarTop = Math.max(VIEW_MARGIN, window.innerHeight - barHeight - VIEW_MARGIN);
+    const keySetupSpace = keySetup ? Math.min(output.scrollHeight, window.innerHeight * 0.48) : 0;
+    const maxBarTop = Math.max(VIEW_MARGIN, window.innerHeight - barHeight - keySetupSpace - VIEW_MARGIN);
     const barTop = Math.min(Math.max(VIEW_MARGIN, hole.bottom + gapAbove), maxBarTop);
 
     const maxLeft = Math.max(VIEW_MARGIN, window.innerWidth - barWidth - VIEW_MARGIN);
@@ -1202,10 +1302,7 @@
       promptBar.querySelector(".other input").value = "";
       selectedLevel = "";
       setOtherOpen(false);
-      hideLoader();
-      output.querySelector(".result").classList.add("hidden");
-      output.querySelector(".result").textContent = "";
-      output.querySelector(".error").classList.add("hidden");
+      clearOutput();
 
       lastRect = null;
       lastHoles = [];
@@ -2212,10 +2309,7 @@
 
     setOtherOpen(false);
     promptBar.querySelector(".other input").value = "";
-    hideLoader();
-    output.querySelector(".result").classList.add("hidden");
-    output.querySelector(".result").textContent = "";
-    output.querySelector(".error").classList.add("hidden");
+    clearOutput();
     positionOverlay(lastRect);
     startDefaultExplain();
   }
@@ -2339,10 +2433,13 @@
       if (changes.dataConsent) hasDataConsent = changes.dataConsent.newValue === true;
       if (!isOverlayOpen() || wasReady === canExplain()) return;
       if (canExplain()) {
+        clearOutput();
+        output.classList.add("hidden");
+        positionOverlay(lastRect, true);
         startDefaultExplain();
       } else {
         abortExplain();
-        showError(MISSING_API_KEY);
+        showMissingApiKey();
       }
     }
   });
