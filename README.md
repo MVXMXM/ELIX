@@ -1,5 +1,7 @@
 # ELIX (Explain Like I'm X)
 
+![ELIX showing an inline explanation for the highlighted phrase “Prompt injections” with age 10 selected](docs/ELIX_example.png)
+
 Explain anything without interrupting your flow. Simply highlight something on screen for an in-situ explanation, tailored to your mind. Calibrate explanation complexity with cues like age, e.g. ELI5 (explain like I'm 5), or any persona you choose, e.g. a physicist, a French guy, or even a cat.
 
 ## Origin

@@ -290,7 +290,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === "ELIX_API_KEY_STATUS" || message?.type === "ELIX_OPEN_API_KEY") {
-    if (sender.url?.split("#", 1)[0] !== chrome.runtime.getURL(PANEL_PATH)) return;
+    const fromPanel = sender.url?.split("#", 1)[0] === chrome.runtime.getURL(PANEL_PATH);
+    const fromOverlay = message.type === "ELIX_OPEN_API_KEY" && message.remove !== true &&
+      sender.tab?.active && sender.frameId === 0;
+    if (!fromPanel && !fromOverlay) return;
     if (message.type === "ELIX_API_KEY_STATUS") {
       chrome.storage.sync.get({ apiKey: "", dataConsent: false })
         .then(({ apiKey, dataConsent }) => {

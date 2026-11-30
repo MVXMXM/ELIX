@@ -10,14 +10,23 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "u
 async function checkBackground() {
   let request;
   let endpoint;
+  let openedTab;
   let listener;
   let storedModel = "gpt-4o-mini";
   let dataConsent = true;
   const chrome = {
     storage: { sync: { get: async defaults => ({ ...defaults, apiKey: "test", dataConsent, mediaEnabled: true, model: storedModel }) } },
-    runtime: { onConnect: { addListener() {} }, onMessage: { addListener(fn) { listener = fn; } } },
+    runtime: {
+      getURL: path => `chrome-extension://elix/${path}`,
+      onConnect: { addListener() {} },
+      onMessage: { addListener(fn) { listener = fn; } },
+    },
     action: { onClicked: { addListener() {} } },
-    tabs: { query: async () => [{ id: 7 }], captureVisibleTab: async () => "data:image/png;base64,test" },
+    tabs: {
+      query: async () => [{ id: 7 }],
+      captureVisibleTab: async () => "data:image/png;base64,test",
+      create: async options => { openedTab = options; },
+    },
   };
   const context = vm.createContext({ chrome, AbortController, TextDecoder, fetch: async (url, options) => {
     endpoint = url;
@@ -52,6 +61,13 @@ async function checkBackground() {
   assert.equal(endpoint, undefined);
   const needsConsent = await new Promise(resolve => listener({ type: "ELIX_CAPTURE" }, { tab: { id: 7, windowId: 1 } }, resolve));
   assert.match(needsConsent.error, /Finish API key setup/);
+  const overlaySender = { url: "https://example.com", frameId: 0, tab: { active: true, windowId: 1 } };
+  const openEditor = { type: "ELIX_OPEN_API_KEY" };
+  assert.equal(await new Promise(resolve => listener(openEditor, overlaySender, resolve)), true);
+  assert.equal(openedTab.url, "chrome-extension://elix/popup/api-key.html");
+  assert.equal(openedTab.windowId, 1);
+  assert.equal(listener({ ...openEditor, remove: true }, overlaySender, assert.fail), undefined);
+  assert.equal(listener(openEditor, { ...overlaySender, frameId: 1 }, assert.fail), undefined);
 }
 
 async function checkPopup(browser) {
@@ -99,7 +115,7 @@ async function checkPopup(browser) {
     });
     assert.equal(wordmarkStyle.backgroundColor, "rgb(0, 187, 255)");
     assert.match(wordmarkStyle.maskImage, /elix-wordmark\.svg/);
-    const addApiKey = page.getByRole("button", { name: "Add an API key" });
+    const addApiKey = page.getByRole("button", { name: "Add API key" });
     await addApiKey.waitFor({ state: "visible" });
     const repo = page.getByRole("link", { name: "View source code", exact: true });
     const settings = page.getByRole("group", { name: "Settings", exact: true });
@@ -220,7 +236,11 @@ async function checkPopup(browser) {
             getManifest: () => ({ version: "0.0.1" }),
             getURL: name => `chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/${name}`,
             onMessage: { addListener() {} },
-            sendMessage: async () => {
+            sendMessage: async message => {
+              if (message.type === "ELIX_OPEN_API_KEY") {
+                window.keyEditorOpenCount = (window.keyEditorOpenCount || 0) + 1;
+                return true;
+              }
               const screenshot = document.createElement("canvas");
               screenshot.width = innerWidth * 2; screenshot.height = innerHeight * 2;
               const c = screenshot.getContext("2d");
@@ -514,8 +534,19 @@ async function checkPopup(browser) {
         return faces.map(face => face.status);
       }), ["loaded"]);
       await page.evaluate(() => changeSettings({ apiKey: { newValue: "" } }, "sync"));
-      await page.getByText("API key required. Open ELIX in the Chrome toolbar to add it.").waitFor();
+      const missingKeyMessage = page.locator(".output .result")
+        .filter({ hasText: "Before ELIX can explain this, you’ll need to add an OpenAI key." });
+      await missingKeyMessage.waitFor();
+      await choices.waitFor({ state: "hidden" });
+      await bar.locator(".prompt").waitFor({ state: "hidden" });
+      const addKey = page.getByRole("button", { name: "Add API key" });
+      await addKey.click();
+      await page.waitForFunction(() => keyEditorOpenCount === 1);
+      await addKey.press("Space");
+      await page.waitForFunction(() => keyEditorOpenCount === 2);
       await page.evaluate(() => changeSettings({ apiKey: { newValue: "test" } }, "sync"));
+      await addKey.waitFor({ state: "hidden" });
+      await choices.waitFor({ state: "visible" });
       await page.waitForFunction(() => payloads.length === 8);
       await page.keyboard.press("Escape");
       await ageFive.waitFor({ state: "hidden" });
