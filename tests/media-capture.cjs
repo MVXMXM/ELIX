@@ -321,10 +321,23 @@ async function checkPopup(browser) {
       await guide.waitFor({ state: "hidden" });
       await page.mouse.up();
       await guide.waitFor({ state: "visible" });
+      const veil = page.locator(".scrim .veil");
+      await veil.evaluate(element => {
+        element.addEventListener("transitionrun", () => {
+          window.cropWashTransition = element.getAnimations()
+            .find(animation => animation.transitionProperty === "background-color")
+            ?.effect.getKeyframes().map(frame => frame.backgroundColor);
+        }, { once: true });
+      });
       // Reverse drag verifies normalization and a 2x screenshot verifies crop scaling.
       await page.mouse.move(370, 380); await page.mouse.down();
       await page.mouse.move(80, 60); await page.mouse.up();
       await page.waitForFunction(() => payloads.length === 1);
+      await page.waitForFunction(() => window.cropWashTransition);
+      assert.deepEqual(await page.evaluate(() => window.cropWashTransition), [
+        "rgba(255, 255, 255, 0.75)",
+        "rgba(255, 255, 255, 0.58)",
+      ]);
       const preview = await page.locator("img.capture-preview").evaluate(element => {
         const { borderRadius, outlineColor, boxShadow } = getComputedStyle(element);
         return { borderRadius, outlineColor, boxShadow, width: element.offsetWidth, height: element.offsetHeight };

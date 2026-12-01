@@ -253,6 +253,7 @@
           --foreground: #0f172b;
           --slate-950: #020618;
           --accent: #00bbff;
+          --crop-wash: rgb(255 255 255 / 75%);
         }
 
         :host, * { box-sizing: border-box; }
@@ -300,8 +301,14 @@
           background: color-mix(in srgb, var(--accent) 28%, transparent);
         }
 
+        .scrim.from-cropper .veil {
+          background: var(--crop-wash);
+          backdrop-filter: blur(0);
+          -webkit-backdrop-filter: blur(0);
+          transition: none;
+        }
+
         .cropper {
-          --crop-wash: rgb(255 255 255 / 75%);
           position: fixed;
           inset: 0;
           z-index: 10;
@@ -2483,7 +2490,11 @@
 
     clearTimeout(overlayFadeTimer);
     focusCatcher.classList.remove("hidden");
+    const fromCropper = imageCapture && capturePreview;
+    if (fromCropper) scrim.classList.add("from-cropper");
     fadeOpen(scrim);
+    // fadeOpen commits the starting wash before the veil transitions to blur.
+    if (fromCropper) scrim.classList.remove("from-cropper");
     fadeOpen(promptBar);
     clearPageSelection();
     output.classList.remove("open");
