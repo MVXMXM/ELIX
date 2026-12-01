@@ -254,7 +254,7 @@
           --slate-950: #020618;
           --accent: #00bbff;
           --crop-wash: rgb(255 255 255 / 75%);
-          --crop-wash-gradient: radial-gradient(circle, rgb(255 255 255 / 36%), transparent 75%);
+          --crop-wash-gradient: radial-gradient(circle, rgb(255 255 255 / 80%), transparent 75%);
         }
 
         :host, * { box-sizing: border-box; }
