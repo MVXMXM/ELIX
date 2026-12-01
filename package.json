@@ -9,7 +9,7 @@
     "build:site": "mkdir -p dist/assets dist/icons && node -e 'const fs = require(\"node:fs\"); const { version } = require(\"./manifest.json\"); fs.writeFileSync(\"dist/index.html\", fs.readFileSync(\"index.html\", \"utf8\").replace(/<!-- extension-version -->[\\d.]+/, version));' && cp privacy.html dist/ && cp icons/elix.svg icons/elix-wordmark.svg dist/icons/ && cp public/assets/github.svg public/assets/external-link.svg dist/assets/ && cp node_modules/@mvxmxm/maxos/src/llm-loader.css content/age-selector.bundle.js dist/assets/"
   },
   "dependencies": {
-    "@mvxmxm/maxos": "0.5.0",
+    "@mvxmxm/maxos": "0.5.1",
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },

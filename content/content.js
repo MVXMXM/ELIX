@@ -40,11 +40,11 @@
   let lastText = "";
   let lastImage = "";
   let mediaEnabled = false;
-  let mediaTarget = null;
-  let mediaHideTimer = null;
+  const cursorTrail = [];
   let captureSession = null;
   let captureLayer = null;
   let capturePreview = null;
+  let captureSourceRect = null;
   let lastContext = "";
   let lastRect = null;
   let lastHoles = [];
@@ -120,7 +120,7 @@
       event.preventDefault();
       event.stopPropagation();
       if (captureSession) {
-        cancelMediaCapture();
+        cancelMediaCapture(true);
         return;
       }
       if (!closeOtherOnEscape()) hideOverlay();
@@ -298,6 +298,113 @@
         .mark {
           position: fixed;
           background: color-mix(in srgb, var(--accent) 28%, transparent);
+        }
+
+        .cropper {
+          --crop-wash: rgb(255 255 255 / 75%);
+          position: fixed;
+          inset: 0;
+          z-index: 10;
+          cursor: crosshair;
+          touch-action: none;
+          user-select: none;
+          overflow: hidden;
+        }
+
+        .cropper-screenshot, .cropper-wash {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+        }
+
+        .cropper-wash {
+          background: var(--crop-wash);
+          transition: opacity 380ms ease-out;
+        }
+
+        .cropper-guide {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          translate: -50% -50%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 24px;
+          width: max-content;
+          max-width: calc(100% - 32px);
+          margin: 0;
+          color: var(--slate-950);
+          font: 700 16px/1.75 var(--font-inter), sans-serif;
+          letter-spacing: 0;
+          text-align: center;
+          text-wrap: balance;
+          pointer-events: none;
+          transition: opacity 320ms ease-out, transform 360ms ease-out, visibility 320ms;
+        }
+
+        .cropper-guide svg {
+          width: 108px;
+          height: 36px;
+          flex: none;
+          color: var(--accent);
+          stroke-width: 2;
+        }
+
+        .cropper-cancel-hint {
+          font: 13px/1.4 var(--font-inter), sans-serif;
+        }
+
+        .cropper-guide.is-drawing {
+          opacity: 0;
+          transform: translateY(-6px);
+          visibility: hidden;
+          transition-duration: 120ms;
+        }
+
+        @starting-style {
+          .cropper-wash { opacity: 0; }
+          .cropper-guide {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .cropper-wash, .cropper-guide { transition: none; }
+        }
+
+        .cropper-selection {
+          position: absolute;
+          outline: 2px solid var(--accent);
+          outline-offset: -2px;
+          box-shadow: 0 0 0 100vmax var(--crop-wash);
+          pointer-events: none;
+        }
+
+        .capture-preview {
+          position: fixed;
+          border-radius: 10px;
+          transform-origin: top left;
+          outline: 2px solid var(--accent);
+          outline-offset: -2px;
+          box-shadow: 0 8px 28px rgb(15 23 43 / 26%);
+          pointer-events: none;
+          opacity: 0;
+          scale: 0.94;
+        }
+
+        .scrim.open .capture-preview {
+          opacity: 1;
+          scale: 1;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+          .scrim:not(.open) .capture-preview {
+            transition: opacity ${OVERLAY_FADE_MS}ms ease, scale ${OVERLAY_FADE_MS}ms ease;
+          }
         }
 
         .focus-catcher {
@@ -719,8 +826,7 @@
     tip.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      if (mediaTarget) startMediaCapture();
-      else openOverlay();
+      openOverlay();
     });
 
     document.documentElement.appendChild(host);
@@ -763,7 +869,7 @@
       .map((rect) => holeFromRect(lastRange ? inflate(rect, TEXT_HIGHLIGHT_PADDING) : rect))
       .filter((hole) => hole.width > 0 && hole.height > 0);
     const { width: vw, height: vh } = veil.getBoundingClientRect();
-    const cuts = rects
+    const cuts = (capturePreview ? [] : rects)
       .map(({ top, left, width, height }) =>
         `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="black"/>`
       )
@@ -776,7 +882,7 @@
     const mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
     veil.style.webkitMaskImage = mask;
     veil.style.maskImage = mask;
-    paintMarks(rects);
+    paintMarks(capturePreview ? [] : rects);
 
     const bounds = lastRect ? holeFromRect(lastRect) : rects[0];
     if (!bounds) return;
@@ -1311,6 +1417,7 @@
       lastImage = "";
       capturePreview?.remove();
       capturePreview = null;
+      captureSourceRect = null;
       lastContext = "";
       if (marks) marks.replaceChildren();
       cancelScheduledTip();
@@ -2032,85 +2139,132 @@
   function setMediaEnabled(value) {
     mediaEnabled = value === true;
     if (mediaEnabled) return;
-    clearTimeout(mediaHideTimer);
-    if (mediaTarget) hideTip();
-    mediaTarget = null;
+    cursorTrail.length = 0;
     if (captureSession) cancelMediaCapture();
     if (lastImage && isOverlayOpen()) hideOverlay();
   }
 
-  function cancelMediaCapture() {
+  function cancelMediaCapture(animate = false) {
+    const layer = captureLayer;
     captureSession = null;
-    captureLayer?.remove();
     captureLayer = null;
     unlockScroll();
-  }
-
-  function mediaRectAt(event) {
-    // Player controls often sit above the video rather than inside it.
-    const candidates = document.elementsFromPoint(event.clientX, event.clientY);
-    for (const element of candidates) {
-      if (element.matches("img, video, canvas")) return element;
-      const video = element.querySelector("video");
-      if (video) {
-        const rect = video.getBoundingClientRect();
-        if (event.clientX >= rect.left && event.clientX <= rect.right &&
-            event.clientY >= rect.top && event.clientY <= rect.bottom) return video;
-      }
-    }
-    return null;
-  }
-
-  document.addEventListener("pointerdown", event => {
-    if (!mediaEnabled || isEventFromUi(event) || captureSession || isOverlayOpen()) return;
-    clearTimeout(mediaHideTimer);
-    mediaTarget = null;
-    hideTip();
-  }, true);
-
-  document.addEventListener("pointermove", (event) => {
-    if (!mediaEnabled || isOverlayOpen() || captureSession || event.buttons) return;
-    if (isEventFromUi(event)) {
-      clearTimeout(mediaHideTimer);
+    if (!layer) return;
+    if (!animate || reducedMotion.matches) {
+      layer.remove();
       return;
     }
-    if (window.getSelection()?.toString().trim()) return;
-    const target = mediaRectAt(event);
-    const rect = target?.getBoundingClientRect();
-    if (!rect || rect.width < 80 || rect.height < 60) {
-      if (mediaTarget) {
-        clearTimeout(mediaHideTimer);
-        mediaHideTimer = setTimeout(() => { mediaTarget = null; hideTip(); }, 180);
-      }
+
+    layer.inert = true;
+    layer.style.pointerEvents = "none";
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: OVERLAY_FADE_MS,
+      easing: "ease-out",
+      fill: "forwards",
+    }).finished.then(() => layer.remove(), () => layer.remove());
+  }
+
+  function resetCursorTrail() {
+    cursorTrail.length = 0;
+  }
+
+  window.addEventListener("pointerdown", resetCursorTrail, true);
+  window.addEventListener("blur", resetCursorTrail);
+  window.addEventListener("pagehide", resetCursorTrail);
+
+  function completesCursorLoop(points, start, end) {
+    let left = end.x;
+    let right = end.x;
+    let top = end.y;
+    let bottom = end.y;
+    for (let i = start; i < points.length - 1; i++) {
+      const { x, y } = points[i];
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+
+    const width = right - left;
+    const height = bottom - top;
+    const diameter = Math.min(width, height);
+    if (diameter < 40 || Math.max(width, height) > diameter * 1.8) return false;
+    const first = points[start];
+    if (Math.hypot(first.x - end.x, first.y - end.y) > diameter * 0.35) return false;
+
+    const centerX = (left + right) / 2;
+    const centerY = (top + bottom) / 2;
+    let turn = 0;
+    let totalTurn = 0;
+    for (let i = start + 1; i < points.length; i++) {
+      const previousX = points[i - 1].x - centerX;
+      const previousY = points[i - 1].y - centerY;
+      const x = points[i].x - centerX;
+      const y = points[i].y - centerY;
+      const angle = Math.atan2(previousX * y - previousY * x, previousX * x + previousY * y);
+      if (Math.abs(angle) > Math.PI / 2) return false;
+      turn += angle;
+      totalTurn += Math.abs(angle);
+    }
+    // A loop travels around the center in one direction with room for hand jitter.
+    return Math.abs(turn) >= Math.PI * 1.75 && Math.abs(turn) >= totalTurn * 0.85;
+  }
+
+  document.addEventListener("pointermove", event => {
+    if (!mediaEnabled || event.pointerType !== "mouse" || event.buttons ||
+        captureSession || isOverlayOpen() || isEventFromUi(event)) {
+      resetCursorTrail();
       return;
     }
-    clearTimeout(mediaHideTimer);
-    cancelScheduledTip();
+
+    const point = { x: event.clientX, y: event.clientY, time: event.timeStamp };
+    while (cursorTrail.length && (point.time - cursorTrail[0].time > 900 || cursorTrail.length >= 80)) {
+      cursorTrail.shift();
+    }
+    const previous = cursorTrail.at(-1);
+    if (previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 6) return;
+    cursorTrail.push(point);
+    for (let start = cursorTrail.length - 8; start >= 0; start--) {
+      const first = cursorTrail[start];
+      if (Math.hypot(first.x - point.x, first.y - point.y) > 36) continue;
+      if (!completesCursorLoop(cursorTrail, start, point)) continue;
+      resetCursorTrail();
+      startMediaCapture(point.x, point.y);
+      return;
+    }
+  }, { capture: true, passive: true });
+
+  function positionCapturePreview() {
+    const { width: sourceWidth, height: sourceHeight, left: sourceLeft, top: sourceTop } = captureSourceRect;
+    const maxWidth = Math.max(1, Math.min(420, window.innerWidth - VIEW_MARGIN * 2));
+    const maxHeight = Math.max(1, window.innerHeight * 0.32);
+    const scale = Math.min(1, maxWidth / sourceWidth, maxHeight / sourceHeight);
+    const width = sourceWidth * scale;
+    const height = sourceHeight * scale;
+    const left = Math.max(VIEW_MARGIN, Math.min(sourceLeft, window.innerWidth - width - VIEW_MARGIN));
+    const top = Math.max(VIEW_MARGIN, Math.min(sourceTop, window.innerHeight * 0.55 - height));
+    lastRect = { left, top, right: left + width, bottom: top + height, width, height };
+    lastHoles = [lastRect];
+    Object.assign(capturePreview.style, {
+      left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
+    });
+  }
+
+  async function startMediaCapture(x, y) {
     ensureUi();
-    mediaTarget = target;
-    tip.style.left = `${Math.max(VIEW_MARGIN, Math.min(window.innerWidth - tipSize.width - VIEW_MARGIN, rect.right - tipSize.width - 8))}px`;
-    tip.style.top = `${Math.max(VIEW_MARGIN, Math.min(window.innerHeight - tipSize.height - VIEW_MARGIN, rect.top + 8))}px`;
-    tip.classList.remove("hidden");
-  }, { passive: true });
-
-  async function startMediaCapture() {
-    if (!mediaEnabled || captureSession || !mediaTarget) return;
-    const target = mediaTarget;
+    shadow.querySelector(".cropper[inert]")?.remove();
     const session = { width: window.innerWidth, height: window.innerHeight };
     captureSession = session;
-    mediaTarget = null;
-    clearTimeout(mediaHideTimer);
     cancelScheduledTip();
     hideTip();
     lastText = "";
     lastImage = "";
     lastRange = null;
-    lastContext = [target.getAttribute("alt"), target.closest("figure")?.querySelector("figcaption")?.textContent]
-      .filter(Boolean).join(" ").slice(0, CONTEXT_CAP);
-    lastRect = boxFromRect(target.getBoundingClientRect());
-    lastHoles = [lastRect];
+    lastContext = "";
+    lastRect = { left: x, top: y, right: x, bottom: y, width: 0, height: 0 };
+    lastHoles = [];
     try {
-      // Let the hidden button paint before Chrome takes the screenshot.
+      // Let any visible ELIX UI disappear before Chrome takes the screenshot.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       if (captureSession !== session) return;
       const response = await chrome.runtime.sendMessage({ type: "ELIX_CAPTURE" });
@@ -2128,33 +2282,54 @@
       captureLayer.setAttribute("role", "dialog");
       captureLayer.setAttribute("aria-label", "Select an image region");
       captureLayer.tabIndex = -1;
-      captureLayer.style.cssText = "position:fixed;inset:0;z-index:10;cursor:crosshair;touch-action:none;user-select:none;overflow:hidden;";
+      captureLayer.className = "cropper";
+      captureLayer.setAttribute("aria-describedby", "cropper-guide");
       image.draggable = false;
-      image.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;";
+      image.alt = "";
+      image.className = "cropper-screenshot";
+      // Keep the bitmap aligned to the viewport. The layer clips the captured
+      // scrollbar strip so only the page's native scrollbar is visible.
+      image.style.width = `${session.width}px`;
+      image.style.height = `${session.height}px`;
       const shade = document.createElement("div");
-      shade.style.cssText = "position:absolute;inset:0;background:rgba(0,0,0,.3);pointer-events:none;";
+      shade.className = "cropper-wash";
+      const guide = document.createElement("p");
+      guide.id = "cropper-guide";
+      guide.className = "cropper-guide";
+      const instruction = document.createElement("span");
+      instruction.textContent = "Drag to select an area.";
+      const cancelHint = document.createElement("span");
+      cancelHint.className = "cropper-cancel-hint";
+      const escapeKey = document.createElement("kbd");
+      escapeKey.className = "maxos-kbd";
+      escapeKey.textContent = "esc";
+      cancelHint.append(escapeKey, " to cancel");
+      guide.append(tip.querySelector("svg").cloneNode(true), instruction, cancelHint);
       const box = document.createElement("div");
-      box.className = "mark";
-      box.style.cssText = "position:absolute;display:none;border:2px solid white;outline:1px solid #222;box-shadow:0 0 0 99999px rgba(0,0,0,.3);pointer-events:none;";
-      captureLayer.append(image, shade, box);
+      box.className = "cropper-selection";
+      box.hidden = true;
+      captureLayer.append(image, shade, box, guide);
       shadow.append(captureLayer);
       captureLayer.addEventListener("keydown", event => {
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          cancelMediaCapture();
+          cancelMediaCapture(true);
         }
       });
       captureLayer.focus({ preventScroll: true });
       let start = null;
       let rect = null;
-      const point = event => ({ x: Math.max(0, Math.min(session.width, event.clientX)), y: Math.max(0, Math.min(session.height, event.clientY)) });
+      const point = event => ({
+        x: Math.max(0, Math.min(captureLayer.clientWidth, event.clientX)),
+        y: Math.max(0, Math.min(captureLayer.clientHeight, event.clientY)),
+      });
       const update = event => {
         const end = point(event);
         const left = Math.min(start.x, end.x);
         const top = Math.min(start.y, end.y);
         rect = { left, top, right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y), width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
-        Object.assign(box.style, { display: "block", left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+        Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
       };
       captureLayer.addEventListener("pointerdown", event => {
         if (event.button !== 0) return;
@@ -2162,20 +2337,23 @@
         event.stopPropagation();
         start = point(event);
         captureLayer.setPointerCapture(event.pointerId);
-        shade.style.display = "none";
+        shade.hidden = true;
+        guide.classList.add("is-drawing");
+        box.hidden = false;
         update(event);
       });
       captureLayer.addEventListener("pointermove", event => {
         if (start) update(event);
       });
-      captureLayer.addEventListener("pointercancel", cancelMediaCapture);
+      captureLayer.addEventListener("pointercancel", () => cancelMediaCapture(true));
       captureLayer.addEventListener("pointerup", event => {
         if (!start || event.button !== 0) return;
         update(event);
         start = null;
         if (rect.width < 8 || rect.height < 8) {
-          box.style.display = "none";
-          shade.style.display = "block";
+          box.hidden = true;
+          shade.hidden = false;
+          guide.classList.remove("is-drawing");
           return;
         }
         try {
@@ -2190,15 +2368,22 @@
           canvas.height = Math.max(1, Math.round(sourceHeight * scale));
           canvas.getContext("2d").drawImage(image, rect.left * scaleX, rect.top * scaleY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
           lastImage = canvas.toDataURL("image/png");
-          lastRect = rect;
-          lastHoles = [rect];
+          captureSourceRect = rect;
           capturePreview = document.createElement("img");
           capturePreview.src = lastImage;
           capturePreview.alt = "Captured region";
-          capturePreview.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;`;
+          capturePreview.className = "capture-preview";
+          positionCapturePreview();
           cancelMediaCapture();
           scrim.insertBefore(capturePreview, marks);
           openOverlay(true);
+          if (!reducedMotion.matches && (rect.width !== lastRect.width ||
+              rect.left !== lastRect.left || rect.top !== lastRect.top)) {
+            capturePreview.animate([
+              { transform: `translate(${rect.left - lastRect.left}px, ${rect.top - lastRect.top}px) scale(${rect.width / lastRect.width})` },
+              { transform: "none" },
+            ], { duration: 240, easing: "cubic-bezier(.22, 1, .36, 1)" });
+          }
         } catch (error) {
           cancelMediaCapture();
           openOverlay(true);
@@ -2223,7 +2408,6 @@
   }
 
   function storeCapture(captured) {
-    mediaTarget = null;
     lastImage = "";
     lastText = captured.text;
     lastContext = captured.context || "";
@@ -2276,7 +2460,7 @@
   }
 
   function scheduleTip() {
-    if (isOverlayOpen() || captureSession || mediaTarget) return;
+    if (isOverlayOpen() || captureSession) return;
     cancelScheduledTip();
     hideTip();
     showTimer = setTimeout(showTipForSelection, 16);
@@ -2333,7 +2517,7 @@
   });
 
   document.addEventListener("selectionchange", () => {
-    if (isOverlayOpen() || captureSession || mediaTarget) return;
+    if (isOverlayOpen() || captureSession) return;
 
     const selection = window.getSelection();
     const text = selection?.toString().trim() || "";
@@ -2351,11 +2535,11 @@
   window.addEventListener(
     "scroll",
     () => {
+      cursorTrail.length = 0;
       if (captureSession) {
         cancelMediaCapture();
         return;
       }
-      mediaTarget = null;
       if (isOverlayOpen()) {
         pinScroll();
         syncOverlayToSelection();
@@ -2368,10 +2552,14 @@
   );
 
   window.addEventListener("resize", () => {
+    cursorTrail.length = 0;
     if (captureSession) cancelMediaCapture();
-    mediaTarget = null;
     if (isOverlayOpen() && lastRect) {
       pinScroll();
+      if (capturePreview) {
+        capturePreview.getAnimations().forEach(animation => animation.cancel());
+        positionCapturePreview();
+      }
       syncOverlayToSelection();
       updateSpotlight();
       positionOverlay(lastRect);
@@ -2383,10 +2571,11 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    cursorTrail.length = 0;
 
     if (captureSession) {
       event.preventDefault();
-      cancelMediaCapture();
+      cancelMediaCapture(true);
       return;
     }
 
@@ -2400,7 +2589,6 @@
       event.preventDefault();
       cancelScheduledTip();
       hideTip();
-      mediaTarget = null;
     }
   });
 

@@ -29,9 +29,9 @@ ELIX helps us act under uncertainty, without eliminating it entirely.
 4. Select this folder (`ELIX`)
 5. Open **ELIX** in the Chrome toolbar and click **Add an API key**. In the ELIX tab, enter your key, read the data disclosure, then click **Add my key**. Highlight text on any normal webpage and click the in-page **ELIX** button.
 6. It explains at the saved level (5 until you pick another age or persona). That choice is remembered.
-7. To explain a region of an image, video, or canvas, open **Settings** in the toolbar popup and turn on **Media input (alpha)**. Hover over the media, click **ELIX**, and drag a rectangle over the frozen screenshot. Press Escape to cancel; very small selections can be redrawn.
+7. To explain any visible region of a page, open **Settings** in the toolbar popup and turn on **Media input**, marked with an **ALPHA** badge. Trace a small, quick circle with the cursor anywhere on the page without clicking. Either direction works. Once the cropper opens, drag a rectangle over the frozen screenshot. Press Escape to cancel. Very small selections can be redrawn.
 
-After updating an existing installation, reload the extension and the webpage. This version requests `<all_urls>` host access so the in-page button can capture the visible tab. Only the selected crop is sent to OpenAI; the full screenshot stays local and is discarded after cropping. The model list is limited to recent models that accept text and images.
+After updating an existing installation, reload the extension and the webpage. This version requests `<all_urls>` host access so ELIX can capture the visible tab. Only the selected crop is sent to OpenAI; the full screenshot stays local and is discarded after cropping. The model list is limited to recent models that accept text and images.
 
 ## Known limitations
 

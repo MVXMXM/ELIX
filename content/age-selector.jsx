@@ -1,5 +1,6 @@
 import { LLMLoader, SegmentedController } from "@mvxmxm/maxos";
 import styles from "@mvxmxm/maxos/segmented-controller.css";
+import keycapStyles from "@mvxmxm/maxos/kbd.css";
 import loaderStyles from "@mvxmxm/maxos/llm-loader.css";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -12,7 +13,7 @@ document.fonts.add(new FontFace("ELIX Inter", inter, { weight: "100 900" }));
 
 export function mount(container, levels, onChange) {
   const sheet = document.createElement("style");
-  sheet.textContent = styles + "\n" + loaderStyles + `
+  sheet.textContent = styles + "\n" + loaderStyles + "\n" + keycapStyles + `
     .age-selector .segmented-controller :is(.segmented-controller-button, .segmented-controller-label) {
       font-weight: 400;
     }
