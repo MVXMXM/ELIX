@@ -144,10 +144,12 @@ async function checkPopup(browser) {
     await model.press("Enter");
     await page.getByRole("button", { name: "GPT-6.1 Sol", exact: true }).click();
     await page.waitForFunction(() => savedSettings.model === "gpt-6.1-sol");
-    const images = page.getByRole("switch", { name: "Media input (alpha)" });
+    const images = page.getByRole("switch", { name: "Media input ALPHA" });
     await images.waitFor({ state: "visible" });
     assert.equal(await images.getAttribute("aria-checked"), "false");
-    await page.getByText("Media input (alpha)", { exact: true }).click();
+    const alphaBadge = page.locator("#media-label .maxos-badge");
+    assert.equal(await alphaBadge.textContent(), "ALPHA");
+    await alphaBadge.click();
     await page.waitForFunction(() => savedSettings.mediaEnabled === true);
     await images.and(page.getByRole("switch", { checked: true })).waitFor();
     await images.press("Space");
@@ -262,45 +264,108 @@ async function checkPopup(browser) {
       }
       const tip = page.locator("#elix-root .tip");
       const dialog = page.getByRole("dialog", { name: "Select an image region" });
+      async function circleCursor(y, direction = 1) {
+        for (let step = 0; step <= 16; step++) {
+          const angle = direction * step * Math.PI / 8;
+          await page.mouse.move(120 + 32 * Math.cos(angle), y + 32 * Math.sin(angle));
+        }
+      }
+
+      // Holding a button over media now belongs to the page.
       await page.mouse.move(100, 100);
-      await tip.waitFor({ state: "visible" });
-      await tip.click();
+      await page.mouse.down();
+      await page.waitForTimeout(550);
+      assert.equal(await dialog.isVisible(), false);
+      await circleCursor(100);
+      assert.equal(await dialog.isVisible(), false);
+      await page.mouse.up();
+
+      for (const x of [95, 145, 95, 145, 95]) await page.mouse.move(x, 420);
+      assert.equal(await dialog.isVisible(), false);
+
+      // Both directions work, including over a blank part of the page.
+      await circleCursor(420);
       await dialog.waitFor({ state: "visible" });
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
-      await page.mouse.move(100, 110);
-      await tip.click();
+      await circleCursor(110, -1);
       await dialog.waitFor({ state: "visible" });
+      const screenshotLayout = await dialog.evaluate(layer => ({
+        layerWidth: layer.clientWidth,
+        screenshotWidth: layer.querySelector(".cropper-screenshot").offsetWidth,
+        contentWidth: document.documentElement.clientWidth,
+        viewportWidth: innerWidth,
+      }));
+      assert.equal(screenshotLayout.layerWidth, screenshotLayout.contentWidth);
+      assert.equal(screenshotLayout.screenshotWidth, screenshotLayout.viewportWidth);
+      assert.equal(screenshotLayout.screenshotWidth - screenshotLayout.layerWidth, 16);
+      const guide = dialog.locator(".cropper-guide");
+      await guide.getByText("Drag to select an area.").waitFor({ state: "visible" });
+      const logo = await guide.locator("svg").evaluate(element => {
+        const { width, height, stroke, strokeWidth } = getComputedStyle(element);
+        return { width, height, stroke, strokeWidth };
+      });
+      assert.deepEqual(logo, { width: "108px", height: "36px", stroke: "rgb(0, 187, 255)", strokeWidth: "2px" });
+      assert.equal(await guide.evaluate(element => getComputedStyle(element).fontWeight), "700");
+      const escapeKey = guide.locator("kbd.maxos-kbd");
+      assert.equal(await escapeKey.textContent(), "esc");
+      assert.equal(await escapeKey.evaluate(key => getComputedStyle(key).borderBottomWidth), "2px");
+      const wash = await dialog.locator(".cropper-wash").evaluate(element => {
+        const { backgroundColor, backdropFilter } = getComputedStyle(element);
+        return { backgroundColor, backdropFilter };
+      });
+      assert.deepEqual(wash, { backgroundColor: "rgba(255, 255, 255, 0.75)", backdropFilter: "none" });
+      await page.mouse.move(100, 110);
+      await page.mouse.down();
+      await guide.waitFor({ state: "hidden" });
+      await page.mouse.up();
+      await guide.waitFor({ state: "visible" });
+      const veil = page.locator(".scrim .veil");
+      await veil.evaluate(element => {
+        element.addEventListener("transitionrun", () => {
+          const animations = element.getAnimations();
+          window.cropWashTransition = animations.find(animation => animation.transitionProperty === "background-color")
+            ?.effect.getKeyframes().map(frame => frame.backgroundColor);
+          window.cropBlurDuration = animations.find(animation => animation.transitionProperty === "backdrop-filter")
+            ?.effect.getTiming().duration;
+        }, { once: true });
+      });
       // Reverse drag verifies normalization and a 2x screenshot verifies crop scaling.
-      await page.mouse.move(240, 180); await page.mouse.down();
+      await page.mouse.move(370, 380); await page.mouse.down();
       await page.mouse.move(80, 60); await page.mouse.up();
       await page.waitForFunction(() => payloads.length === 1);
+      await page.waitForFunction(() => window.cropWashTransition);
+      assert.deepEqual(await page.evaluate(() => window.cropWashTransition), [
+        "rgba(255, 255, 255, 0.75)",
+        "rgba(255, 255, 255, 0.58)",
+      ]);
+      assert.equal(await page.evaluate(() => window.cropBlurDuration), 300);
+      const preview = await page.locator("img.capture-preview").evaluate(element => {
+        const { borderRadius, outlineColor, boxShadow } = getComputedStyle(element);
+        return { borderRadius, outlineColor, boxShadow, width: element.offsetWidth, height: element.offsetHeight };
+      });
+      assert.equal(preview.borderRadius, "10px");
+      assert.equal(preview.outlineColor, "rgb(0, 187, 255)");
+      assert.notEqual(preview.boxShadow, "none");
+      assert.ok(preview.height < 320);
+      assert.ok(Math.abs(preview.width / preview.height - 290 / 320) < 0.01);
+      assert.equal(await page.locator(".marks .mark").count(), 0);
       const dimensions = await page.evaluate(async () => {
         const image = new Image(); image.src = payloads[0].imageDataUrl; await image.decode();
         return [image.naturalWidth, image.naturalHeight];
       });
-      assert.deepEqual(dimensions, [320, 240]);
+      assert.deepEqual(dimensions, [580, 640]);
       assert.equal(await page.evaluate(() => payloads[0].text), "");
       await page.waitForTimeout(260);
       await page.screenshot({ path: `/tmp/elix-media-${viewport.width}.png` });
       await page.keyboard.press("Escape");
       await page.waitForTimeout(260);
-      await page.mouse.move(100, 120); await tip.click();
+      await circleCursor(120);
       await dialog.waitFor({ state: "visible" });
       await page.setViewportSize({ width: viewport.width - 10, height: viewport.height });
       await dialog.waitFor({ state: "detached" });
-      for (const tag of ["img", "video"]) {
-        await page.evaluate(tag => {
-          const old = document.querySelector("canvas, img, video");
-          const element = document.createElement(tag);
-          element.style.cssText = "display:block;margin:40px;width:280px;height:180px;background:#20a070";
-          old.replaceWith(element);
-        }, tag);
-        await page.mouse.move(100, tag === "img" ? 125 : 130);
-        await tip.waitFor({ state: "visible" });
-      }
-      // A new text selection must replace the previous media hover target.
+      // Text selection still works after leaving the cropper.
       await page.mouse.move(80, 270); await page.mouse.down(); await page.mouse.up();
       const selectionRect = await page.evaluate(() => {
         const paragraph = document.querySelector("p");
@@ -556,7 +621,7 @@ async function checkPopup(browser) {
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log("PASS: toolbar popup, image/text requests, active-tab guard, image/video/canvas hover, Escape, reverse crop at 2x scale, resize cancellation, return to text, desktop and narrow viewport.");
+    console.log("PASS: toolbar popup, image/text requests, active-tab guard, page-wide cursor circle, Escape, reverse crop at 2x scale, resize cancellation, return to text, desktop and narrow viewport.");
   } finally {
     await browser.close();
   }

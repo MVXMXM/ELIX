@@ -1,5 +1,6 @@
-import { SettingsPanel, SettingsPanelControlRow, SettingsPanelDropdownRow, Switch } from "@mvxmxm/maxos";
+import { Badge, SettingsPanel, SettingsPanelControlRow, SettingsPanelDropdownRow, Switch } from "@mvxmxm/maxos";
 import "@mvxmxm/maxos/switch.css";
+import "@mvxmxm/maxos/badge.css";
 import "@mvxmxm/maxos/menu.css";
 import "@mvxmxm/maxos/settings-panel.css";
 import { useRef, useState } from "react";
@@ -81,7 +82,7 @@ function Settings({ abbreviation }) {
           savingModel.current = false;
         }}
       />
-      <SettingsPanelControlRow label="Media input (alpha)" labelId="media-label" onClick={() => changeMediaEnabled(!mediaEnabled)} icon={<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="9" r="1" /><path d="m4 17 5-4 4 3 4-5 4 5" /></svg>}>
+      <SettingsPanelControlRow label={<><span>Media input</span><Badge>ALPHA</Badge></>} labelId="media-label" onClick={() => changeMediaEnabled(!mediaEnabled)} icon={<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="9" r="1" /><path d="m4 17 5-4 4 3 4-5 4 5" /></svg>}>
         <Switch aria-labelledby="media-label" checked={mediaEnabled} disabled={savingMedia} onCheckedChange={changeMediaEnabled} />
       </SettingsPanelControlRow>
     </SettingsPanel>

@@ -140,6 +140,12 @@ html.embedded {
   stroke-linejoin: round;
 }
 
+#media-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 #settings .maxos-settings-panel-icon svg {
   fill: none;
   stroke: currentColor;
