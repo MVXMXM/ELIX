@@ -302,6 +302,11 @@
           background: color-mix(in srgb, var(--accent) 28%, transparent);
         }
 
+        .scrim.open:has(.capture-preview) .veil,
+        .scrim.open:has(.capture-preview) .veil::after {
+          transition-duration: 300ms;
+        }
+
         .scrim.from-cropper .veil {
           background: var(--crop-wash);
           backdrop-filter: blur(0);
@@ -381,6 +386,9 @@
         }
 
         .cropper-cancel-hint {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
           font: 13px/1.4 var(--font-inter), sans-serif;
         }
 

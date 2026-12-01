@@ -324,9 +324,11 @@ async function checkPopup(browser) {
       const veil = page.locator(".scrim .veil");
       await veil.evaluate(element => {
         element.addEventListener("transitionrun", () => {
-          window.cropWashTransition = element.getAnimations()
-            .find(animation => animation.transitionProperty === "background-color")
+          const animations = element.getAnimations();
+          window.cropWashTransition = animations.find(animation => animation.transitionProperty === "background-color")
             ?.effect.getKeyframes().map(frame => frame.backgroundColor);
+          window.cropBlurDuration = animations.find(animation => animation.transitionProperty === "backdrop-filter")
+            ?.effect.getTiming().duration;
         }, { once: true });
       });
       // Reverse drag verifies normalization and a 2x screenshot verifies crop scaling.
@@ -338,6 +340,7 @@ async function checkPopup(browser) {
         "rgba(255, 255, 255, 0.75)",
         "rgba(255, 255, 255, 0.58)",
       ]);
+      assert.equal(await page.evaluate(() => window.cropBlurDuration), 300);
       const preview = await page.locator("img.capture-preview").evaluate(element => {
         const { borderRadius, outlineColor, boxShadow } = getComputedStyle(element);
         return { borderRadius, outlineColor, boxShadow, width: element.offsetWidth, height: element.offsetHeight };
