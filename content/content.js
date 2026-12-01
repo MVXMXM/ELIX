@@ -254,6 +254,7 @@
           --slate-950: #020618;
           --accent: #00bbff;
           --crop-wash: rgb(255 255 255 / 75%);
+          --crop-wash-gradient: radial-gradient(circle, rgb(255 255 255 / 36%), transparent 75%);
         }
 
         :host, * { box-sizing: border-box; }
@@ -331,6 +332,25 @@
           transition: opacity 380ms ease-out;
         }
 
+        .cropper-wash::after,
+        .veil::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          background: var(--crop-wash-gradient);
+          pointer-events: none;
+        }
+
+        .veil::after {
+          opacity: 0;
+          transition: opacity ${OVERLAY_FADE_MS}ms ease;
+        }
+
+        .scrim.from-cropper .veil::after {
+          opacity: 1;
+          transition: none;
+        }
+
         .cropper-guide {
           position: absolute;
           top: 50%;
@@ -387,7 +407,6 @@
           position: absolute;
           outline: 2px solid var(--accent);
           outline-offset: -2px;
-          box-shadow: 0 0 0 100vmax var(--crop-wash);
           pointer-events: none;
         }
 
@@ -2337,6 +2356,7 @@
         const top = Math.min(start.y, end.y);
         rect = { left, top, right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y), width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
         Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+        shade.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${left}px ${top}px, ${rect.right}px ${top}px, ${rect.right}px ${rect.bottom}px, ${left}px ${rect.bottom}px, ${left}px ${top}px)`;
       };
       captureLayer.addEventListener("pointerdown", event => {
         if (event.button !== 0) return;
@@ -2344,7 +2364,6 @@
         event.stopPropagation();
         start = point(event);
         captureLayer.setPointerCapture(event.pointerId);
-        shade.hidden = true;
         guide.classList.add("is-drawing");
         box.hidden = false;
         update(event);
@@ -2359,7 +2378,7 @@
         start = null;
         if (rect.width < 8 || rect.height < 8) {
           box.hidden = true;
-          shade.hidden = false;
+          shade.style.clipPath = "";
           guide.classList.remove("is-drawing");
           return;
         }
