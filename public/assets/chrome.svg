@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="10"/>
+  <circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="4"/>
+  <path vector-effect="non-scaling-stroke" d="M21.17 8H12"/>
+  <path vector-effect="non-scaling-stroke" d="M3.95 6.06 8.54 14"/>
+  <path vector-effect="non-scaling-stroke" d="M10.88 21.94 15.46 14"/>
+</svg>

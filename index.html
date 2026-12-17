@@ -40,7 +40,7 @@
       margin: 0;
       display: grid;
       place-items: center;
-      padding: 2rem 1.5rem 8rem;
+      padding: 2rem 1.5rem 12rem;
     }
 
     main {
@@ -100,8 +100,8 @@
     .button {
       display: inline-flex;
       align-items: center;
-      gap: 16px;
-      padding: .8125rem .75rem;
+      gap: 8px;
+      padding: .8125rem 1rem;
       border: 1px solid transparent;
       border-radius: 2.5rem;
       background: #1a1a1a;
@@ -121,6 +121,16 @@
 
     .button:hover { background: #333; }
 
+    .button--secondary {
+      border-color: #e2e8f0;
+      background: #fcfcfc;
+      color: var(--ink);
+    }
+
+    .button--secondary:hover { background: #f1f5f9; }
+
+    .button--secondary img { filter: brightness(0); }
+
     .button:focus-visible {
       outline: 2px solid var(--ink);
       outline-offset: 2px;
@@ -134,6 +144,13 @@
       justify-items: center;
       gap: 16px;
       background: var(--canvas);
+    }
+
+    .landing-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
     }
 
     .landing-footer {
@@ -209,11 +226,16 @@
     </div>
   </main>
   <div class="landing-dock">
-    <a class="button" href="https://github.com/MVXMXM/ELIX">
-      <img src="/assets/github.svg" alt="">
-      <span>View source code</span>
-      <img src="/assets/external-link.svg" alt="">
-    </a>
+    <div class="landing-actions">
+      <a class="button" href="https://chromewebstore.google.com/detail/elix/icgfkchppdjpcfobnbhdkoccdhambejm">
+        <img src="/assets/chrome.svg" alt="">
+        <span>Install Chrome extension</span>
+      </a>
+      <a class="button button--secondary" href="https://github.com/MVXMXM/ELIX">
+        <img src="/assets/github.svg" alt="">
+        <span>View source code</span>
+      </a>
+    </div>
     <footer class="landing-footer">
       <span class="landing-version">v<!-- extension-version -->0.0.10</span>
       <span aria-hidden="true">•</span>
